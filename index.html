@@ -156,6 +156,15 @@ ul.names li{
 ul.names li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 ul.names li button{width:28px;height:28px;border-radius:50%;background:var(--neige);color:var(--rouge);font-size:1rem;flex:none;font-weight:700}
 ul.names li button:hover{background:var(--rouge-vif);color:var(--neige)}
+.couple-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.couple-add select{
+  flex:1 1 100px;min-width:0;font:inherit;color:var(--encre);background:var(--creme);
+  border:1.5px solid var(--ligne);border-radius:12px;padding:11px 10px;
+}
+.couple-add select:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.couple-add .heart{color:var(--rouge-vif);font-size:1.2rem}
+ul.couples li{background:var(--neige);border:1.5px solid var(--rose-pale)}
+ul.couples li span b{color:var(--rouge-vif);font-weight:700}
 .err{color:var(--rouge-vif);font-size:.9rem;margin:0;font-weight:700}
 
 /* Après le tirage */
@@ -378,6 +387,18 @@ ul.names li button:hover{background:var(--rouge-vif);color:var(--neige)}
     <ul class="names" id="names"></ul>
 
     <div class="field">
+      <label for="c1">Couples</label>
+      <p class="muted">Deux personnes en couple ne pourront pas se tirer entre elles.</p>
+      <div class="couple-add">
+        <select id="c1" aria-label="Première personne du couple"></select>
+        <span class="heart" aria-hidden="true">♥</span>
+        <select id="c2" aria-label="Deuxième personne du couple"></select>
+        <button class="btn-sec" id="coupleBtn" type="button">Ajouter</button>
+      </div>
+      <ul class="names couples" id="couples"></ul>
+    </div>
+
+    <div class="field">
       <label for="date">Remise des cadeaux</label>
       <input type="date" id="date">
     </div>
@@ -469,7 +490,10 @@ ul.names li button:hover{background:var(--rouge-vif);color:var(--neige)}
 
   let state = { names: EXAMPLES.slice(), example: true, date: "2026-12-24", draw: null, seen: {}, sent: {} };
   try { const s = JSON.parse(localStorage.getItem("ss-noel") || "null"); if (s && Array.isArray(s.names)) state = Object.assign(state, s); } catch(e){}
+  if (!Array.isArray(state.couples)) state.couples = state.example ? [["Léa","Hugo"]] : [];
   const save = () => { try { localStorage.setItem("ss-noel", JSON.stringify(state)); } catch(e){} };
+  const inCouple = n => state.couples.some(c => c.includes(n));
+  const forbidden = (g, r) => state.couples.some(c => (c[0] === g && c[1] === r) || (c[0] === r && c[1] === g));
 
   /* ---------- Codage des liens (brouillé, pas chiffré) ---------- */
   function encode(str){
@@ -500,9 +524,10 @@ ul.names li button:hover{background:var(--rouge-vif);color:var(--neige)}
       const li = document.createElement("li");
       const sp = document.createElement("span"); sp.textContent = n;
       const b = document.createElement("button"); b.type = "button"; b.textContent = "×"; b.setAttribute("aria-label","Retirer " + n);
-      b.onclick = () => { state.names.splice(i,1); save(); renderSetup(); };
+      b.onclick = () => { state.couples = state.couples.filter(c => !c.includes(n)); state.names.splice(i,1); save(); renderSetup(); };
       li.append(sp,b); ul.append(li);
     });
+    renderCouples();
     $("nb").textContent = state.names.length;
     $("exNote").hidden = !state.example;
     $("date").value = state.date || "";
@@ -510,9 +535,35 @@ ul.names li button:hover{background:var(--rouge-vif);color:var(--neige)}
     btn.disabled = n < MIN || n > MAX;
     btn.textContent = n < MIN ? `Encore ${MIN-n} prénom${MIN-n>1?"s":""} pour lancer` : "Lancer le tirage";
   }
+  function renderCouples(){
+    const free = state.names.filter(n => !inCouple(n));
+    [$("c1"), $("c2")].forEach(s => {
+      const prev = s.value; s.innerHTML = "";
+      s.add(new Option("Choisir…", ""));
+      free.forEach(n => s.add(new Option(n, n)));
+      if (free.includes(prev)) s.value = prev;
+    });
+    $("coupleBtn").disabled = free.length < 2;
+    const ul = $("couples"); ul.innerHTML = "";
+    state.couples.forEach((c, i) => {
+      const li = document.createElement("li");
+      const sp = document.createElement("span");
+      const h = document.createElement("b"); h.textContent = " ♥ ";
+      sp.append(document.createTextNode(c[0]), h, document.createTextNode(c[1]));
+      const b = document.createElement("button"); b.type = "button"; b.textContent = "×"; b.setAttribute("aria-label", `Séparer ${c[0]} et ${c[1]}`);
+      b.onclick = () => { state.couples.splice(i,1); save(); renderSetup(); };
+      li.append(sp, b); ul.append(li);
+    });
+  }
+  $("coupleBtn").onclick = () => {
+    const a = $("c1").value, b = $("c2").value;
+    if (!a || !b) return showErr("Choisis deux personnes pour former un couple.");
+    if (a === b) return showErr("Choisis deux personnes différentes.");
+    showErr(""); state.couples.push([a, b]); save(); renderSetup();
+  };
   $("addForm").addEventListener("submit", e => {
     e.preventDefault();
-    if (state.example){ state.names = []; state.example = false; }
+    if (state.example){ state.names = []; state.couples = []; state.example = false; }
     const inp = $("nameInput"), v = inp.value.trim().replace(/\s+/g," ");
     if (!v) { renderSetup(); return; }
     if (state.names.length >= MAX) return showErr("15 participants maximum.");
@@ -520,14 +571,19 @@ ul.names li button:hover{background:var(--rouge-vif);color:var(--neige)}
     if (state.names.some(n => n.toLowerCase() === v.toLowerCase())) return showErr(`${v} est déjà dans la liste. Ajoute une initiale pour les distinguer.`);
     showErr(""); state.names.push(v); inp.value = ""; save(); renderSetup(); inp.focus();
   });
-  $("clearBtn").onclick = () => { state.names = []; state.example = false; save(); renderSetup(); $("nameInput").focus(); };
+  $("clearBtn").onclick = () => { state.names = []; state.couples = []; state.example = false; save(); renderSetup(); $("nameInput").focus(); };
   $("date").addEventListener("change", e => { state.date = e.target.value; save(); });
 
   function makeDraw(list){
     // Algorithme de Sattolo : un seul grand cercle, donc personne ne se tire soi-même
-    const p = list.map((_,i)=>i);
-    for (let i=p.length-1;i>0;i--){ const j = Math.floor(Math.random()*i); [p[i],p[j]] = [p[j],p[i]]; }
-    return list.map((g,i) => ({ g, r: list[p[i]] }));
+    // On recommence jusqu'à ce qu'aucun couple ne se soit tiré
+    for (let t = 0; t < 20000; t++){
+      const p = list.map((_,i)=>i);
+      for (let i=p.length-1;i>0;i--){ const j = Math.floor(Math.random()*i); [p[i],p[j]] = [p[j],p[i]]; }
+      const d = list.map((g,i) => ({ g, r: list[p[i]] }));
+      if (!d.some(x => forbidden(x.g, x.r))) return d;
+    }
+    return null;
   }
   $("drawBtn").onclick = () => {
     const btn = $("drawBtn"); btn.disabled = true;
@@ -536,7 +592,10 @@ ul.names li button:hover{background:var(--rouge-vif);color:var(--neige)}
     const iv = setInterval(() => { btn.textContent = "🎅 " + state.names[t++ % state.names.length] + "…"; }, 80);
     setTimeout(() => {
       clearInterval(iv); s.classList.remove("jump");
-      state.draw = makeDraw(state.names); state.seen = {}; state.sent = {}; state.example = false;
+      const d = makeDraw(state.names);
+      if (!d){ renderSetup(); showErr("Aucun tirage possible avec ces couples. Retire un couple ou ajoute un participant."); return; }
+      showErr("");
+      state.draw = d; state.seen = {}; state.sent = {}; state.example = false;
       save(); render();
     }, reduce ? 200 : 1500);
   };
