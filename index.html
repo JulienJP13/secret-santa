@@ -201,6 +201,24 @@ ul.names li button:hover{background:var(--rouge-vif);color:var(--neige)}
 .music.on{background:var(--or);color:var(--encre)}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 @media (prefers-reduced-motion: reduce){ .music.off{animation:none} }
+.splash{
+  position:fixed;inset:0;z-index:70;background:var(--rouge);
+  background-image:radial-gradient(80% 50% at 50% 35%, var(--rouge-vif), transparent 70%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  transition:opacity .5s ease, visibility .5s;
+}
+.splash.leave{opacity:0;visibility:hidden}
+.splash h1{font-size:clamp(3rem,14vw,4.4rem)}
+.splash .santa-s{width:150px;height:172px}
+.enter{
+  background:var(--neige);color:var(--rouge);font-weight:700;font-size:1.25rem;
+  padding:18px 34px;border-radius:999px;box-shadow:0 8px 0 var(--neige-doux), 0 16px 30px rgba(58,11,16,.4);
+  animation:pulse 1.6s ease-in-out infinite;
+}
+.splash .muted{color:var(--neige-doux)}
+@media (prefers-reduced-motion: reduce){ .enter{animation:none} .splash{transition:none} }
 .drift{position:relative;z-index:1;display:block;width:100%;height:90px;margin-top:-10px}
 
 /* Révélation */
@@ -312,6 +330,13 @@ ul.names li button:hover{background:var(--rouge-vif);color:var(--neige)}
 
 <canvas id="snow" aria-hidden="true"></canvas>
 <button class="music off" id="musicBtn" type="button" aria-pressed="false">♪ Musique</button>
+<div class="splash" id="splash" hidden>
+  <span class="kicker">Noël 2026</span>
+  <h1>Secret Santa<span class="star">✦</span></h1>
+  <svg class="santa-s" viewBox="0 0 200 230" aria-hidden="true"><use href="#santa-art"/></svg>
+  <button class="enter" id="enterBtn" type="button">🎄 Entrer</button>
+  <p class="muted">Avec la musique de Noël</p>
+</div>
 
 <main class="wrap" id="app">
   <header>
@@ -734,6 +759,26 @@ ul.names li button:hover{background:var(--rouge-vif);color:var(--neige)}
     if (!userMuted) startMusic();
   }
   document.addEventListener("pointerdown", firstTouch, true);
+
+  // À l'ouverture : on tente de lancer la musique tout de suite.
+  // Si le navigateur la bloque (cas le plus fréquent), un écran d'accueil "Entrer" la déclenche.
+  function replayIntro(){
+    document.querySelectorAll(".wrap .scene .santa, .wrap .scene .bubble").forEach(el => {
+      el.style.animation = "none"; void el.getBoundingClientRect(); el.style.animation = "";
+    });
+  }
+  function leaveSplash(){
+    const s = $("splash"); s.classList.add("leave");
+    setTimeout(() => { s.hidden = true; }, 500);
+    replayIntro();
+  }
+  $("enterBtn").addEventListener("click", () => { startMusic(); leaveSplash(); });
+  if (!userMuted){
+    startMusic();
+    setTimeout(() => {
+      if (!actx || actx.state !== "running") $("splash").hidden = false;
+    }, 250);
+  }
 
   /* ---------- Lien reçu ---------- */
   function checkHash(){
